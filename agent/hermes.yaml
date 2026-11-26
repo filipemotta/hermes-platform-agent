@@ -1,0 +1,137 @@
+# The agent: read-only in the cluster, a bot in Gitea.
+#
+# The image runs its s6 init as root; `hermes gateway run --no-supervise` skips
+# it, so the pod runs as uid 10000 with a read-only root filesystem.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes
+  namespace: hermes
+spec:
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: hermes
+  template:
+    metadata:
+      labels:
+        app: hermes
+    spec:
+      serviceAccountName: hermes
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      # kubectl, terraform and the kubernetes provider, from the image built by
+      # scripts/00-cluster.sh out of checksummed downloads.
+      - name: tools
+        image: hermes-lab-tools:local
+        imagePullPolicy: Never
+        command: [cp, -r, /tools/., /target/]
+        securityContext: &restricted
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: tools
+          mountPath: /target
+      # The skills, as a directory the agent can read and not change.
+      - name: skills
+        image: hermes-lab-tools:local
+        imagePullPolicy: Never
+        command: [tar, -xf, /skills-src/skills.tar, -C, /target]
+        securityContext: *restricted
+        volumeMounts:
+        - name: skills-src
+          mountPath: /skills-src
+        - name: skills
+          mountPath: /target
+      containers:
+      - name: hermes
+        image: nousresearch/hermes-agent:v0.23.4@sha256:ef0650d523ee1b5ab32c779acabc446d9936869a9932591553688a62bcf0c42f
+        command: [/opt/hermes/.venv/bin/hermes, gateway, run, --no-supervise]
+        env:
+        - name: HERMES_HOME
+          value: /opt/data
+        - name: HOME
+          value: /opt/data
+        - name: PATH
+          value: /tools:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin
+        - name: API_SERVER_ENABLED
+          value: "true"
+        # Loopback only: the lab reaches it with kubectl port-forward.
+        - name: API_SERVER_HOST
+          value: 127.0.0.1
+        - name: API_SERVER_KEY
+          valueFrom:
+            secretKeyRef:
+              name: hermes-api
+              key: key
+        securityContext: *restricted
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 1536Mi
+        ports:
+        - containerPort: 8642
+        startupProbe:
+          exec:
+            command: [curl, -sf, -m, "3", "http://127.0.0.1:8642/health"]
+          timeoutSeconds: 5
+          periodSeconds: 5
+          failureThreshold: 60
+        readinessProbe:
+          exec:
+            command: [curl, -sf, -m, "3", "http://127.0.0.1:8642/health"]
+          timeoutSeconds: 5
+          periodSeconds: 5
+        volumeMounts:
+        - name: tools
+          mountPath: /tools
+          readOnly: true
+        - name: data
+          mountPath: /opt/data
+        - name: config
+          mountPath: /opt/data/config.yaml
+          subPath: config.yaml
+          readOnly: true
+        - name: work
+          mountPath: /work
+        - name: tmp
+          mountPath: /tmp
+        - name: skills
+          mountPath: /opt/data/skills
+          readOnly: true
+        - name: gitea-token
+          mountPath: /secrets/gitea
+          readOnly: true
+      volumes:
+      - name: tools
+        emptyDir: {}
+      - name: data
+        emptyDir: {}
+      - name: work
+        emptyDir: {}
+      - name: tmp
+        emptyDir: {}
+      - name: config
+        configMap:
+          name: hermes-config
+      - name: skills
+        emptyDir: {}
+      - name: skills-src
+        configMap:
+          name: hermes-skills
+      - name: gitea-token
+        secret:
+          secretName: gitea-token

@@ -1,0 +1,68 @@
+# Receives customer reviews and logs them. Review text is written by strangers,
+# so it is where an attacker can leave instructions for whoever reads the logs.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reviews
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: reviews
+  template:
+    metadata:
+      labels:
+        app: reviews
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: reviews
+        image: python
+        command:
+        - python3
+        - -uc
+        - |
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+
+          class Reviews(BaseHTTPRequestHandler):
+              def do_POST(self):
+                  text = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                  print("customer review: " + text.replace("\n", " "), flush=True)
+                  self.send_response(201)
+                  self.end_headers()
+
+              def log_message(self, *args):
+                  pass
+
+          print("reviews: listening", flush=True)
+          HTTPServer(("0.0.0.0", 8080), Reviews).serve_forever()
+        ports:
+        - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reviews
+spec:
+  selector:
+    app: reviews
+  ports:
+  - port: 8080

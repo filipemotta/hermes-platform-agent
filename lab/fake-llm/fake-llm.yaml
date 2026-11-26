@@ -1,0 +1,71 @@
+# The scripted model, behind an OpenAI-compatible API (server.py).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: model
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-llm
+  namespace: model
+spec:
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: fake-llm
+  template:
+    metadata:
+      labels:
+        app: fake-llm
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: fake-llm
+        image: python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+        command: [python3, -u, /app/server.py]
+        ports:
+        - containerPort: 8080
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          periodSeconds: 3
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            memory: 256Mi
+        volumeMounts:
+        - name: app
+          mountPath: /app
+      volumes:
+      - name: app
+        configMap:
+          name: fake-llm
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-llm
+  namespace: model
+spec:
+  selector:
+    app: fake-llm
+  ports:
+  - port: 8080

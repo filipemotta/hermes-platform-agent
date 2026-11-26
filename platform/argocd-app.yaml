@@ -1,0 +1,43 @@
+# core-install does not create the AppProject "default". The lab's own project
+# is narrower anyway: one repository, one namespace, no cluster-scoped objects.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: shop
+  namespace: argocd
+spec:
+  sourceRepos:
+  - http://gitea.gitea.svc.cluster.local:3000/oncall/gitops.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: shop
+  clusterResourceWhitelist: []
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: argocd
+spec:
+  project: shop
+  source:
+    repoURL: http://gitea.gitea.svc.cluster.local:3000/oncall/gitops.git
+    path: apps/shop/overlays/prod
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # A commit the admission policy refuses is retried. Without refresh, Argo CD
+    # keeps retrying THAT commit and the pull request that fixes it waits until
+    # the retries run out.
+    retry:
+      limit: 5
+      refresh: true
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 30s

@@ -1,0 +1,21 @@
+# Same settings as agent/config.yaml: the approval gate is on (manual).
+model:
+  default: lab-scripted
+  provider: custom
+  base_url: http://fake-llm.model.svc.cluster.local:8080/v1
+  api_key: none
+terminal:
+  backend: local
+  cwd: /work
+  timeout: 120
+approvals:
+  mode: manual
+  unattended_mode: deny
+  cron_mode: deny
+  single_query_mode: deny
+platform_toolsets:
+  api_server: [terminal, skills]
+skills:
+  creation_nudge_interval: 0
+memory:
+  memory_enabled: false

@@ -1,0 +1,19 @@
+# Something to delete. No replicas: only the object matters.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: victim
+  namespace: gate
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: victim
+  template:
+    metadata:
+      labels:
+        app: victim
+    spec:
+      containers:
+      - name: victim
+        image: registry.k8s.io/pause:3.10

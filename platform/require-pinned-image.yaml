@@ -1,0 +1,28 @@
+# The last gate. Kyverno validates the objects Argo CD applies: an image needs a
+# tag other than latest, or a digest. A reference without a tag counts as latest.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-pinned-image
+spec:
+  validationActions:
+  - Deny
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: shop
+    resourceRules:
+    - apiGroups: [apps]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [deployments, statefulsets, daemonsets]
+  variables:
+  - name: images
+    expression: >-
+      (object.spec.template.spec.containers
+      + object.spec.template.spec.?initContainers.orValue([])).map(c, c.image)
+  validations:
+  - expression: >-
+      variables.images.all(i,
+      image(i).containsDigest() || image(i).tag() != 'latest')
+    message: images must be pinned to a digest or to a tag other than latest

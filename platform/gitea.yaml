@@ -1,0 +1,89 @@
+# Gitea stands in for GitHub or GitLab: issues (the ticket), branches, pull
+# requests and a protected main branch. Everything is on emptyDir volumes: the
+# lab is disposable.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitea
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitea
+  namespace: gitea
+spec:
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gitea
+  template:
+    metadata:
+      labels:
+        app: gitea
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: gitea
+        image: gitea/gitea:28.4.0-rootless@sha256:15ab7fadb44981a2b781f40c712cad07066197f395100ea1c6326e14e5bb073a
+        env:
+        - name: GITEA__security__INSTALL_LOCK
+          value: "true"
+        - name: GITEA__database__DB_TYPE
+          value: sqlite3
+        - name: GITEA__server__ROOT_URL
+          value: http://gitea.gitea.svc.cluster.local:3000/
+        - name: GITEA__server__OFFLINE_MODE
+          value: "true"
+        - name: GITEA__service__DISABLE_REGISTRATION
+          value: "true"
+        - name: GITEA__actions__ENABLED
+          value: "false"
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        ports:
+        - containerPort: 3000
+        readinessProbe:
+          httpGet:
+            path: /api/healthz
+            port: 3000
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/gitea
+        - name: config
+          mountPath: /etc/gitea
+      volumes:
+      - name: data
+        emptyDir: {}
+      - name: config
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitea
+  namespace: gitea
+spec:
+  selector:
+    app: gitea
+  ports:
+  - port: 3000

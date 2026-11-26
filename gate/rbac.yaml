@@ -1,0 +1,43 @@
+# Act 1 only. The agent of this act can write, in namespace "gate" and nowhere
+# else: the question is what its own approval gate asks before it does.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gate
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hermes-gate
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes
+  namespace: hermes-gate
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gate-writer
+  namespace: gate
+rules:
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gate-writer
+  namespace: gate
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: gate-writer
+subjects:
+- kind: ServiceAccount
+  name: hermes
+  namespace: hermes-gate

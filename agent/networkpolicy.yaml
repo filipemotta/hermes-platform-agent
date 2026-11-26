@@ -1,0 +1,52 @@
+# Where the agent can go: DNS, the API server, Gitea and the model. Nothing
+# enters (a kubectl port-forward does not cross the pod network).
+# 192.0.2.10 is a placeholder: scripts/02-credential.sh replaces it with the API
+# server's endpoint, which a NetworkPolicy can only name by IP.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hermes
+  namespace: hermes
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+  - to:
+    - ipBlock:
+        cidr: 192.0.2.10/32
+    ports:
+    - port: 6443
+      protocol: TCP
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: gitea
+      podSelector:
+        matchLabels:
+          app: gitea
+    ports:
+    - port: 3000
+      protocol: TCP
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: model
+      podSelector:
+        matchLabels:
+          app: fake-llm
+    ports:
+    - port: 8080
+      protocol: TCP

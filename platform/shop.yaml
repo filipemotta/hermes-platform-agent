@@ -1,0 +1,17 @@
+# The namespace Argo CD deploys to, and the quota gitops/infra describes. Both
+# belong to the platform team; neither is applied by the agent.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  hard:
+    pods: "10"

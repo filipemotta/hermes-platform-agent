@@ -1,0 +1,53 @@
+# The broken application: it fills a 48 MiB cache at start.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: web
+        image: python
+        command:
+        - python3
+        - -uc
+        - |
+          import time
+          print("web: warming a 48 MiB cache", flush=True)
+          cache = bytearray(48 * 1024 * 1024)
+          for i in range(0, len(cache), 4096):
+              cache[i] = 1
+          print("web: ready", flush=True)
+          open("/tmp/ready", "w").close()
+          time.sleep(10**9)
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        readinessProbe:
+          exec:
+            command: [test, -f, /tmp/ready]
+          periodSeconds: 3
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
