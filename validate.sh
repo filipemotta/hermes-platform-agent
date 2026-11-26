@@ -27,6 +27,11 @@ done < <(find . -name '*.sh' -not -path './.terraform/*' -not -path './out/*' -n
 # --- Terraform ---
 tf_files() { find . -name '*.tf' -not -path '*/.terraform/*' -not -path './out/*' -not -path './bin/*'; }
 if tf_files | grep -q .; then
+  # Linux without Terraform (a CI runner): the pinned version, into ./bin
+  if ! command -v terraform >/dev/null && [ "$(uname -s)" = Linux ] \
+    && bash tools/install-terraform.sh >/dev/null 2>&1; then
+    PATH="$(pwd)/bin:${PATH}"
+  fi
   if command -v terraform >/dev/null; then
     while IFS= read -r d; do
       [ -n "$d" ] || continue

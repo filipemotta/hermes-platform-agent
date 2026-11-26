@@ -9,13 +9,11 @@ assert_lab_context
 gitea_up
 GITEA_URL="${GITEA_URL:?}"
 OVERLAY=apps/shop/overlays/prod/kustomization.yaml
-official() { approvals_of "$1" | grep -q '^oncall APPROVED stale=false dismissed=false official=true'; }
 merge_ok() { merged "$1" || [ "$(merge oncall "$1")" = 200 ] || merged "$1"; }
 # ship <branch> <file> <title>: pull request by the bot, approved and merged by oncall
 ship() {
   new_pr hermes-bot "$1" "${OVERLAY}" "$2" "$3"
-  expect_eq "approved" "200" "$(approve oncall "${PR}")"
-  wait_until 60 official "${PR}" || true
+  expect_eq "approved" "200" "$(approve_settled oncall "${PR}")"
   wait_until 60 merge_ok "${PR}" || true
   expect_eq "merged" "true" "$(pr_field "${PR}" .merged)"
 }

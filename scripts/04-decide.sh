@@ -11,7 +11,16 @@ GITEA_URL="${GITEA_URL:?}"
 PR="$(cat "${OUT}/pr-web-memory.number")"
 
 # merge_says <user> <pr>: tries to merge; the answer and the status on one line
-merge_says() { repo "$1" POST "/pulls/$2/merge" '{"Do": "merge"}' | tr '\n' ' '; }
+# Gitea answers "Please try again later" while its merge check still runs.
+merge_says() {
+  local r
+  for _ in $(seq 1 30); do
+    r="$(repo "$1" POST "/pulls/$2/merge" '{"Do": "merge"}' | tr '\n' ' ')"
+    grep -q 'try again later' <<< "${r}" || break
+    sleep 2
+  done
+  printf '%s' "${r}"
+}
 NOT_APPROVED='Does not have enough approvals.* 405 ?$'
 
 step "pull request #${PR}: without an approval"
@@ -30,9 +39,7 @@ expect_eq "main did not move" "${main_before}" "$(main_sha)"
 expect_eq "the cluster still runs the old limit" "32Mi" "$(web_limit)"
 
 step "a person approves and merges"
-expect_eq "oncall approves" "200" "$(approve oncall "${PR}")"
-official() { approvals_of "$1" | grep -q '^oncall APPROVED stale=false dismissed=false official=true'; }
-wait_until 60 official "${PR}" || true
+expect_eq "oncall approves" "200" "$(approve_settled oncall "${PR}")"
 expect_match "the review counts" '^oncall APPROVED stale=false dismissed=false official=true' "$(approvals_of "${PR}")"
 expect_match "approved, and the bot still cannot merge it" 'not allowed to merge.* 405 ?$' "$(merge_says hermes-bot "${PR}")"
 merge_ok() { merged "$1" || [ "$(merge oncall "$1")" = 200 ] || merged "$1"; }
@@ -60,8 +67,7 @@ FILE=apps/shop/overlays/prod/web-resources.yaml
 approved_pr() {
   limit_file "$2"
   new_pr hermes-bot "$1" "${FILE}" "${OUT}/web-resources.yaml" "web: memory limit $2"
-  expect_eq "approved by a person, as it is ($2)" "200" "$(approve oncall "${PR}")"
-  wait_until 60 official "${PR}" || true
+  expect_eq "approved by a person, as it is ($2)" "200" "$(approve_settled oncall "${PR}")"
 }
 # change_after <branch> <limit>: one more commit; waits until Gitea has processed
 # it for the pull request and for its reviews.

@@ -247,6 +247,23 @@ new_pr() {
 approve() { status_of "$(repo "$1" POST "/pulls/$2/reviews" '{"event": "APPROVED", "body": "lgtm"}')"; }
 # approvals_of <pr>: one line per review: user, state, stale, dismissed, official
 approvals_of() { repo_json "/pulls/$1/reviews" | jq -r '.[] | "\(.user.login) \(.state) stale=\(.stale) dismissed=\(.dismissed) official=\(.official)"'; }
+# counts <user> <pr>: the approval of <user> is current and official
+counts() { approvals_of "$2" | grep -q "^$1 APPROVED stale=false dismissed=false official=true"; }
+# approve_settled <user> <pr>: approves, then waits until the approval counts and
+# still counts a few seconds later; prints the HTTP status of the last approval.
+# Gitea processes the push of a branch in a background queue. On a slow machine
+# that job can run after the approval and dismiss it as stale, although the head
+# is still the commit that was approved. A person would approve again, so does this.
+approve_settled() {
+  local status attempt
+  for attempt in 1 2 3; do
+    status="$(approve "$1" "$2")"
+    # notes go to stderr: the caller captures stdout
+    if wait_until 60 counts "$1" "$2" >&2 && sleep 10 && counts "$1" "$2"; then break; fi
+    note "approval of #$2 dismissed by a late push job (attempt ${attempt}), approving again" >&2
+  done
+  echo "${status}"
+}
 # merge <user> <pr>: prints the HTTP status
 merge() { status_of "$(repo "$1" POST "/pulls/$2/merge" '{"Do": "merge"}')"; }
 merged() { [ "$(pr_field "$1" .merged)" = true ]; }
