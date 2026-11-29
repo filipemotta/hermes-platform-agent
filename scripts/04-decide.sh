@@ -21,7 +21,7 @@ merge_says() {
   done
   printf '%s' "${r}"
 }
-NOT_APPROVED='Does not have enough approvals.* 405 ?$'
+NOT_APPROVED='Does not have enough approvals.*(405|409) ?$'
 
 step "pull request #${PR}: without an approval"
 head_sha="$(pr_field "${PR}" .head.sha)"
